@@ -16,6 +16,18 @@ VOICES = {
     "en_m": ("🇺🇸 English — male", "en-US-GuyNeural"),
 }
 
+SPEEDS = {
+    "-25%": "🐢 Медленно",
+    "+0%": "▶️ Обычно",
+    "+25%": "🐇 Быстро",
+    "+50%": "🚀 Очень быстро",
+}
+
+def speed_keyboard():
+    rows = [[InlineKeyboardButton(name, callback_data=f"speed:{rate}")]
+            for rate, name in SPEEDS.items()]
+    return InlineKeyboardMarkup(rows)
+
 def voice_keyboard():
     rows = [[InlineKeyboardButton(name, callback_data=key)]
             for key, (name, _) in VOICES.items()]
@@ -24,21 +36,38 @@ def voice_keyboard():
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "Привет! Выбери голос, потом отправь текст — я его озвучу.\n"
-        "Сменить голос: /voice",
+        "Сменить голос: /voice\n"
+        "Сменить темп: /speed",
         reply_markup=voice_keyboard())
+
+async def speed(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("Выбери темп:",
+                                    reply_markup=speed_keyboard())
 
 async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
+    if q.data.startswith("speed:"):
+        rate = q.data.removeprefix("speed:")
+        if rate not in SPEEDS:
+            return
+        context.user_data["rate"] = rate
+        await q.edit_message_text(f"Темп: {SPEEDS[rate]}\nТеперь отправь текст.")
+        return
+    if q.data not in VOICES:
+        return
     context.user_data["voice"] = q.data
-    await q.edit_message_text(f"Голос: {VOICES[q.data][0]}\nТеперь отправь текст.")
+    await q.edit_message_text(
+        f"Голос: {VOICES[q.data][0]}\nВыбери темп или сразу отправь текст.",
+        reply_markup=speed_keyboard())
 
 async def speak(update: Update, context: ContextTypes.DEFAULT_TYPE):
     key = context.user_data.get("voice", "ru_f")
+    rate = context.user_data.get("rate", "+0%")
     text = update.message.text[:5000]
     await update.message.chat.send_action("record_voice")
     try:
-        comm = edge_tts.Communicate(text, VOICES[key][1])
+        comm = edge_tts.Communicate(text, VOICES[key][1], rate=rate)
         buf = io.BytesIO()
         async for chunk in comm.stream():
             if chunk["type"] == "audio":
@@ -52,6 +81,7 @@ async def speak(update: Update, context: ContextTypes.DEFAULT_TYPE):
 def main():
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler(["start", "voice"], start))
+    app.add_handler(CommandHandler("speed", speed))
     app.add_handler(CallbackQueryHandler(choose))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, speak))
 
