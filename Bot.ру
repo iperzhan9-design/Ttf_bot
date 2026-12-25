@@ -11,88 +11,192 @@ logging.basicConfig(level=logging.WARNING)
 
 TOKEN = os.environ["BOT_TOKEN"]
 
+# язык голоса -> пол -> [(имя на кнопке, голос)]
 VOICES = {
-    "ru_f": ("🇷🇺 Русский — женский", "ru-RU-SvetlanaNeural"),
-    "ru_m": ("🇷🇺 Русский — мужской", "ru-RU-DmitryNeural"),
-    "kk_f": ("🇰🇿 Қазақша — әйел", "kk-KZ-AigulNeural"),
-    "kk_m": ("🇰🇿 Қазақша — ер", "kk-KZ-DauletNeural"),
-    "en_f": ("🇺🇸 English — female", "en-US-JennyNeural"),
-    "en_m": ("🇺🇸 English — male", "en-US-GuyNeural"),
-    "ava": ("👩 Ава — рус/англ", "en-US-AvaMultilingualNeural"),
-    "emma": ("👩 Эмма — рус/англ", "en-US-EmmaMultilingualNeural"),
-    "vivienne": ("👩 Вивьен — рус/англ", "fr-FR-VivienneMultilingualNeural"),
-    "andrew": ("👨 Эндрю — рус/англ", "en-US-AndrewMultilingualNeural"),
-    "brian": ("👨 Брайан — рус/англ", "en-US-BrianMultilingualNeural"),
-    "florian": ("👨 Флориан — рус/англ", "de-DE-FlorianMultilingualNeural"),
+    "kk": {
+        "f": [("Айгүл", "kk-KZ-AigulNeural")],
+        "m": [("Дәулет", "kk-KZ-DauletNeural")],
+    },
+    "ru": {
+        "f": [("Светлана", "ru-RU-SvetlanaNeural"),
+              ("Ава", "en-US-AvaMultilingualNeural"),
+              ("Эмма", "en-US-EmmaMultilingualNeural"),
+              ("Вивьен", "fr-FR-VivienneMultilingualNeural")],
+        "m": [("Дмитрий", "ru-RU-DmitryNeural"),
+              ("Эндрю", "en-US-AndrewMultilingualNeural"),
+              ("Брайан", "en-US-BrianMultilingualNeural"),
+              ("Флориан", "de-DE-FlorianMultilingualNeural")],
+    },
+    "en": {
+        "f": [("Jenny (US)", "en-US-JennyNeural"),
+              ("Aria (US)", "en-US-AriaNeural"),
+              ("Michelle (US)", "en-US-MichelleNeural"),
+              ("Ava (US)", "en-US-AvaMultilingualNeural"),
+              ("Emma (US)", "en-US-EmmaMultilingualNeural"),
+              ("Sonia (UK)", "en-GB-SoniaNeural"),
+              ("Libby (UK)", "en-GB-LibbyNeural"),
+              ("Natasha (AU)", "en-AU-NatashaNeural")],
+        "m": [("Guy (US)", "en-US-GuyNeural"),
+              ("Christopher (US)", "en-US-ChristopherNeural"),
+              ("Eric (US)", "en-US-EricNeural"),
+              ("Andrew (US)", "en-US-AndrewMultilingualNeural"),
+              ("Brian (US)", "en-US-BrianMultilingualNeural"),
+              ("Ryan (UK)", "en-GB-RyanNeural"),
+              ("Thomas (UK)", "en-GB-ThomasNeural")],
+    },
 }
+DEFAULT_VOICE = "ru-RU-SvetlanaNeural"
+ALL_VOICES = {voice: name for genders in VOICES.values()
+              for items in genders.values() for name, voice in items}
 
-SPEEDS = {
-    "-25%": "🐢 Медленно",
-    "+0%": "▶️ Обычно",
-    "+25%": "🐇 Быстро",
-    "+50%": "🚀 Очень быстро",
+# тексты интерфейса
+TEXTS = {
+    "kk": {
+        "lang": "Қай тілдегі дауыс керек?",
+        "kk": "🇰🇿 Қазақша", "ru": "🇷🇺 Орысша", "en": "🇺🇸 Ағылшынша",
+        "gender": "Әйел дауысы ма, ер дауысы ма?",
+        "f": "👩 Әйел", "m": "👨 Ер",
+        "pick": "Дауысты таңда:",
+        "voice": "Дауыс: {}\nҚарқынды таңда немесе бірден мәтін жібер.",
+        "speed": "Қарқынды таңда:",
+        "speed_set": "Қарқын: {}\nЕнді мәтін жібер.",
+        "-25%": "🐢 Баяу", "+0%": "▶️ Қалыпты",
+        "+25%": "🐇 Жылдам", "+50%": "🚀 Өте жылдам",
+        "back": "⬅️ Артқа",
+        "audio": "Дыбыстау",
+        "error": "Дыбыстау мүмкін болмады, қайталап көр.",
+        "help": "Дауысты ауыстыру: /voice\nҚарқын: /speed\nИнтерфейс тілі: /start",
+    },
+    "ru": {
+        "lang": "На каком языке нужен голос?",
+        "kk": "🇰🇿 Казахский", "ru": "🇷🇺 Русский", "en": "🇺🇸 Английский",
+        "gender": "Женский или мужской голос?",
+        "f": "👩 Женские", "m": "👨 Мужские",
+        "pick": "Выбери голос:",
+        "voice": "Голос: {}\nВыбери темп или сразу отправь текст.",
+        "speed": "Выбери темп:",
+        "speed_set": "Темп: {}\nТеперь отправь текст.",
+        "-25%": "🐢 Медленно", "+0%": "▶️ Обычно",
+        "+25%": "🐇 Быстро", "+50%": "🚀 Очень быстро",
+        "back": "⬅️ Назад",
+        "audio": "Озвучка",
+        "error": "Не получилось озвучить, попробуй ещё раз.",
+        "help": "Сменить голос: /voice\nТемп: /speed\nЯзык интерфейса: /start",
+    },
+    "en": {
+        "lang": "Which language should the voice speak?",
+        "kk": "🇰🇿 Kazakh", "ru": "🇷🇺 Russian", "en": "🇺🇸 English",
+        "gender": "Female or male voice?",
+        "f": "👩 Female", "m": "👨 Male",
+        "pick": "Choose a voice:",
+        "voice": "Voice: {}\nChoose a speed or just send your text.",
+        "speed": "Choose a speed:",
+        "speed_set": "Speed: {}\nNow send your text.",
+        "-25%": "🐢 Slow", "+0%": "▶️ Normal",
+        "+25%": "🐇 Fast", "+50%": "🚀 Very fast",
+        "back": "⬅️ Back",
+        "audio": "Voiceover",
+        "error": "Could not create the audio, please try again.",
+        "help": "Change voice: /voice\nSpeed: /speed\nInterface language: /start",
+    },
 }
+SPEEDS = ["-25%", "+0%", "+25%", "+50%"]
 
-def speed_keyboard():
-    rows = [[InlineKeyboardButton(name, callback_data=f"speed:{rate}")]
-            for rate, name in SPEEDS.items()]
+def texts(context):
+    return TEXTS[context.user_data.get("ui", "ru")]
+
+def button(label, data):
+    return InlineKeyboardButton(label, callback_data=data)
+
+def ui_keyboard():
+    return InlineKeyboardMarkup([[button("🇰🇿 Қазақша", "ui:kk")],
+                                 [button("🇷🇺 Русский", "ui:ru")],
+                                 [button("🇺🇸 English", "ui:en")]])
+
+def language_keyboard(t):
+    return InlineKeyboardMarkup([[button(t[lang], f"lang:{lang}")]
+                                 for lang in VOICES])
+
+def gender_keyboard(t, lang):
+    return InlineKeyboardMarkup([
+        [button(t["f"], f"gender:{lang}:f"), button(t["m"], f"gender:{lang}:m")],
+        [button(t["back"], "back")]])
+
+def voices_keyboard(t, lang, gender):
+    buttons = [button(name, f"voice:{voice}")
+               for name, voice in VOICES[lang][gender]]
+    rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
+    rows.append([button(t["back"], f"lang:{lang}")])
     return InlineKeyboardMarkup(rows)
 
-def voice_keyboard():
-    rows = [[InlineKeyboardButton(name, callback_data=key)]
-            for key, (name, _) in VOICES.items()]
-    return InlineKeyboardMarkup(rows)
+def speed_keyboard(t):
+    return InlineKeyboardMarkup([[button(t[rate], f"speed:{rate}")]
+                                 for rate in SPEEDS])
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "Привет! Выбери голос, потом отправь текст — я его озвучу.\n"
-        "Сменить голос: /voice\n"
-        "Сменить темп: /speed",
-        reply_markup=voice_keyboard())
+        "Тілді таңда / Выбери язык / Choose language:",
+        reply_markup=ui_keyboard())
 
-async def speed(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Выбери темп:",
-                                    reply_markup=speed_keyboard())
+async def voice_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    t = texts(context)
+    await update.message.reply_text(t["lang"], reply_markup=language_keyboard(t))
+
+async def speed_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    t = texts(context)
+    await update.message.reply_text(t["speed"], reply_markup=speed_keyboard(t))
 
 async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
-    if q.data.startswith("speed:"):
-        rate = q.data.removeprefix("speed:")
-        if rate not in SPEEDS:
-            return
-        context.user_data["rate"] = rate
-        await q.edit_message_text(f"Темп: {SPEEDS[rate]}\nТеперь отправь текст.")
-        return
-    if q.data not in VOICES:
-        return
-    context.user_data["voice"] = q.data
-    await q.edit_message_text(
-        f"Голос: {VOICES[q.data][0]}\nВыбери темп или сразу отправь текст.",
-        reply_markup=speed_keyboard())
+    kind, _, value = q.data.partition(":")
+    if kind == "ui" and value in TEXTS:
+        context.user_data["ui"] = value
+    t = texts(context)
+
+    if kind in ("ui", "back"):
+        await q.edit_message_text(f"{t['lang']}\n\n{t['help']}",
+                                  reply_markup=language_keyboard(t))
+    elif kind == "lang" and value in VOICES:
+        await q.edit_message_text(t["gender"],
+                                  reply_markup=gender_keyboard(t, value))
+    elif kind == "gender":
+        lang, _, gender = value.partition(":")
+        if lang in VOICES and gender in VOICES[lang]:
+            await q.edit_message_text(
+                t["pick"], reply_markup=voices_keyboard(t, lang, gender))
+    elif kind == "voice" and value in ALL_VOICES:
+        context.user_data["voice"] = value
+        await q.edit_message_text(t["voice"].format(ALL_VOICES[value]),
+                                  reply_markup=speed_keyboard(t))
+    elif kind == "speed" and value in SPEEDS:
+        context.user_data["rate"] = value
+        await q.edit_message_text(t["speed_set"].format(t[value]))
 
 async def speak(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    key = context.user_data.get("voice", "ru_f")
+    t = texts(context)
+    voice = context.user_data.get("voice", DEFAULT_VOICE)
     rate = context.user_data.get("rate", "+0%")
     text = update.message.text[:5000]
     await update.message.chat.send_action("record_voice")
     try:
-        comm = edge_tts.Communicate(text, VOICES[key][1], rate=rate)
+        comm = edge_tts.Communicate(text, voice, rate=rate)
         buf = io.BytesIO()
         async for chunk in comm.stream():
             if chunk["type"] == "audio":
                 buf.write(chunk["data"])
         buf.seek(0)
         await update.message.reply_audio(buf, filename="ozvuchka.mp3",
-                                         title="Озвучка")
+                                         title=t["audio"])
     except Exception:
-        logging.exception("Ошибка озвучки, голос %s", VOICES[key][1])
-        await update.message.reply_text("Не получилось озвучить, попробуй ещё раз.")
+        logging.exception("Ошибка озвучки, голос %s", voice)
+        await update.message.reply_text(t["error"])
 
 def main():
     app = Application.builder().token(TOKEN).build()
-    app.add_handler(CommandHandler(["start", "voice"], start))
-    app.add_handler(CommandHandler("speed", speed))
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("voice", voice_menu))
+    app.add_handler(CommandHandler("speed", speed_menu))
     app.add_handler(CallbackQueryHandler(choose))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, speak))
 
