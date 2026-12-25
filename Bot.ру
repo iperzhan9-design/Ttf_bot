@@ -10,6 +10,9 @@ from telegram.ext import (Application, CommandHandler, MessageHandler,
 logging.basicConfig(level=logging.WARNING)
 
 TOKEN = os.environ["BOT_TOKEN"]
+# @username канала для обязательной подписки; пусто — проверка выключена.
+# Бот должен быть администратором этого канала.
+CHANNEL = os.environ.get("CHANNEL", "").strip().removeprefix("https://t.me/").lstrip("@")
 
 # язык голоса -> пол -> [(имя на кнопке, голос)]
 VOICES = {
@@ -52,6 +55,10 @@ ALL_VOICES = {voice: name for genders in VOICES.values()
 # тексты интерфейса
 TEXTS = {
     "kk": {
+        "subscribe": "Ботты пайдалану үшін арнаға жазыл, сосын «Жазылдым» батырмасын бас.",
+        "channel": "📢 Арнаға өту",
+        "check": "✅ Жазылдым",
+        "not_yet": "Сен әлі жазылмағансың.",
         "lang": "Қай тілдегі дауыс керек?",
         "kk": "🇰🇿 Қазақша", "ru": "🇷🇺 Орысша", "en": "🇺🇸 Ағылшынша",
         "gender": "Әйел дауысы ма, ер дауысы ма?",
@@ -68,6 +75,10 @@ TEXTS = {
         "help": "Дауысты ауыстыру: /voice\nҚарқын: /speed\nИнтерфейс тілі: /start",
     },
     "ru": {
+        "subscribe": "Чтобы пользоваться ботом, подпишись на канал и нажми «Я подписался».",
+        "channel": "📢 Открыть канал",
+        "check": "✅ Я подписался",
+        "not_yet": "Ты ещё не подписан.",
         "lang": "На каком языке нужен голос?",
         "kk": "🇰🇿 Казахский", "ru": "🇷🇺 Русский", "en": "🇺🇸 Английский",
         "gender": "Женский или мужской голос?",
@@ -84,6 +95,10 @@ TEXTS = {
         "help": "Сменить голос: /voice\nТемп: /speed\nЯзык интерфейса: /start",
     },
     "en": {
+        "subscribe": "To use the bot, subscribe to the channel, then press “I subscribed”.",
+        "channel": "📢 Open the channel",
+        "check": "✅ I subscribed",
+        "not_yet": "You are not subscribed yet.",
         "lang": "Which language should the voice speak?",
         "kk": "🇰🇿 Kazakh", "ru": "🇷🇺 Russian", "en": "🇺🇸 English",
         "gender": "Female or male voice?",
@@ -133,28 +148,68 @@ def speed_keyboard(t):
     return InlineKeyboardMarkup([[button(t[rate], f"speed:{rate}")]
                                  for rate in SPEEDS])
 
+async def subscribed(context, user_id):
+    if not CHANNEL:
+        return True
+    try:
+        member = await context.bot.get_chat_member(f"@{CHANNEL}", user_id)
+    except Exception:
+        # бот не админ канала или имя неверное: не блокируем всех
+        logging.exception("Не удалось проверить подписку на @%s", CHANNEL)
+        return True
+    if member.status == "restricted":
+        return member.is_member
+    return member.status in ("member", "administrator", "creator")
+
+def subscribe_keyboard(t):
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(t["channel"], url=f"https://t.me/{CHANNEL}")],
+        [button(t["check"], "check")]])
+
+async def gate(update, context):
+    """True, если можно дальше; иначе просит подписаться."""
+    if await subscribed(context, update.effective_user.id):
+        return True
+    t = texts(context)
+    await update.message.reply_text(t["subscribe"],
+                                    reply_markup=subscribe_keyboard(t))
+    return False
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "Тілді таңда / Выбери язык / Choose language:",
         reply_markup=ui_keyboard())
 
 async def voice_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await gate(update, context):
+        return
     t = texts(context)
     await update.message.reply_text(t["lang"], reply_markup=language_keyboard(t))
 
 async def speed_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await gate(update, context):
+        return
     t = texts(context)
     await update.message.reply_text(t["speed"], reply_markup=speed_keyboard(t))
 
 async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
-    await q.answer()
     kind, _, value = q.data.partition(":")
     if kind == "ui" and value in TEXTS:
         context.user_data["ui"] = value
     t = texts(context)
 
-    if kind in ("ui", "back"):
+    if not await subscribed(context, q.from_user.id):
+        if kind == "check":
+            await q.answer(t["not_yet"], show_alert=True)
+        else:
+            await q.answer()
+            await q.edit_message_text(t["subscribe"],
+                                      reply_markup=subscribe_keyboard(t))
+        return
+    await q.answer()
+
+    if kind in ("ui", "back", "check"):
         await q.edit_message_text(f"{t['lang']}\n\n{t['help']}",
                                   reply_markup=language_keyboard(t))
     elif kind == "lang" and value in VOICES:
@@ -174,6 +229,8 @@ async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text(t["speed_set"].format(t[value]))
 
 async def speak(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await gate(update, context):
+        return
     t = texts(context)
     voice = context.user_data.get("voice", DEFAULT_VOICE)
     rate = context.user_data.get("rate", "+0%")
