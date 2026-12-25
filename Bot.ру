@@ -1,9 +1,13 @@
 import os
 import io
+import logging
 import edge_tts
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (Application, CommandHandler, MessageHandler,
                           CallbackQueryHandler, ContextTypes, filters)
+
+# WARNING, а не INFO: на уровне INFO в логи попадают адреса запросов с токеном
+logging.basicConfig(level=logging.WARNING)
 
 TOKEN = os.environ["BOT_TOKEN"]
 
@@ -14,6 +18,12 @@ VOICES = {
     "kk_m": ("🇰🇿 Қазақша — ер", "kk-KZ-DauletNeural"),
     "en_f": ("🇺🇸 English — female", "en-US-JennyNeural"),
     "en_m": ("🇺🇸 English — male", "en-US-GuyNeural"),
+    "ava": ("👩 Ава — рус/англ", "en-US-AvaMultilingualNeural"),
+    "emma": ("👩 Эмма — рус/англ", "en-US-EmmaMultilingualNeural"),
+    "vivienne": ("👩 Вивьен — рус/англ", "fr-FR-VivienneMultilingualNeural"),
+    "andrew": ("👨 Эндрю — рус/англ", "en-US-AndrewMultilingualNeural"),
+    "brian": ("👨 Брайан — рус/англ", "en-US-BrianMultilingualNeural"),
+    "florian": ("👨 Флориан — рус/англ", "de-DE-FlorianMultilingualNeural"),
 }
 
 SPEEDS = {
@@ -76,6 +86,7 @@ async def speak(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_audio(buf, filename="ozvuchka.mp3",
                                          title="Озвучка")
     except Exception:
+        logging.exception("Ошибка озвучки, голос %s", VOICES[key][1])
         await update.message.reply_text("Не получилось озвучить, попробуй ещё раз.")
 
 def main():
