@@ -20,6 +20,14 @@ CREATE TABLE IF NOT EXISTS news (
     image TEXT,
     published TIMESTAMPTZ NOT NULL
 );
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_sent TIMESTAMPTZ;
+-- что кому уже отправлено; при первом создании считаем старые новости отправленными
+DO $$ BEGIN
+    IF to_regclass('sent') IS NULL THEN
+        CREATE TABLE sent (chat_id BIGINT, news_id BIGINT, PRIMARY KEY (chat_id, news_id));
+        INSERT INTO sent SELECT u.chat_id, n.id FROM users u, news n WHERE u.active;
+    END IF;
+END $$;
 """
 
 

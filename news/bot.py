@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import time
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
 import tornado.web
@@ -20,8 +21,8 @@ from texts import DESCRIPTION, GREETING, TEXTS, TOPICS
 logging.basicConfig(level=logging.WARNING)
 
 CHANNEL = os.environ.get("CHANNEL", "qazaqyoutube0").strip().lstrip("@")
-PER_CHECK = 10   # не больше новостей за одну проверку
-WELCOME = 5      # сколько сегодняшних новостей получает новичок
+LOCAL_TIME = timezone(timedelta(hours=5))  # Казахстан
+DAY_HOURS = range(9, 21)  # новости приходят с 9:00 до 21:00, по одной в час
 check_lock = asyncio.Lock()
 last_check = 0.0
 
@@ -102,29 +103,46 @@ async def deliver(bot, user, item, cache):
     await asyncio.sleep(0.05)
 
 
+def daytime():
+    return datetime.now(LOCAL_TIME).hour in DAY_HOURS
+
+
+async def send_next(bot, chat_id, cache):
+    """Одна самая свежая ещё не отправленная новость, не чаще раза в час."""
+    users = await db.query(
+        "SELECT * FROM users WHERE chat_id=%s AND active AND "
+        "(last_sent IS NULL OR date_trunc('hour', last_sent) < date_trunc('hour', now()))", (chat_id,))
+    if not users:
+        return
+    items = await db.query(
+        "SELECT * FROM news WHERE topic = ANY(%s) AND published > now() - interval '24 hours' "
+        "AND id NOT IN (SELECT news_id FROM sent WHERE chat_id=%s) "
+        "ORDER BY published DESC LIMIT 1", (users[0]["topics"], chat_id))
+    if not items:
+        return
+    await db.query("INSERT INTO sent VALUES (%s, %s) ON CONFLICT DO NOTHING", (chat_id, items[0]["id"]))
+    await db.query("UPDATE users SET last_sent=now() WHERE chat_id=%s", (chat_id,))
+    await deliver(bot, users[0], items[0], cache)
+
+
 async def check_news(bot):
     async with check_lock:
-        new = []
-        for item in sorted(await sources.fetch_all(), key=lambda i: i["published"]):
-            new += await db.query(
+        for item in await sources.fetch_all():
+            await db.query(
                 "INSERT INTO news(url,topic,title,summary,image,published) "
                 "VALUES(%(url)s,%(topic)s,%(title)s,%(summary)s,%(image)s,%(published)s) "
-                "ON CONFLICT (url) DO NOTHING RETURNING *", item)
+                "ON CONFLICT (url) DO NOTHING", item)
+        if not daytime():
+            return
         cache = {}
-        users = await db.query("SELECT * FROM users WHERE active")
-        for item in new[-PER_CHECK:]:
-            for user in users:
-                if item["topic"] in user["topics"]:
-                    await deliver(bot, user, item, cache)
+        for user in await db.query("SELECT chat_id FROM users WHERE active"):
+            await send_next(bot, user["chat_id"], cache)
 
 
 async def welcome(bot, user):
-    items = await db.query(
-        "SELECT * FROM news WHERE topic = ANY(%s) AND published > now() - interval '24 hours' "
-        "ORDER BY published DESC LIMIT %s", (user["topics"], WELCOME))
-    cache = {}
-    for item in reversed(items):
-        await deliver(bot, user, item, cache)
+    """Первая новость сразу после выбора тем."""
+    async with check_lock:
+        await send_next(bot, user["chat_id"], {})
 
 
 async def start(update, context):
