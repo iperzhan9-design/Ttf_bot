@@ -20,7 +20,6 @@ from texts import TEXTS, TOPICS
 logging.basicConfig(level=logging.WARNING)
 
 CHANNEL = os.environ.get("CHANNEL", "qazaqyoutube0").strip().lstrip("@")
-ADMIN_ID = os.environ.get("ADMIN_ID", "").strip()
 PER_CHECK = 10   # не больше новостей за одну проверку
 WELCOME = 5      # сколько сегодняшних новостей получает новичок
 check_lock = asyncio.Lock()
@@ -206,16 +205,18 @@ async def search(update, context):
         await deliver(context.bot, user, item, cache)
 
 
-def is_admin(update):
-    return ADMIN_ID and str(update.effective_user.id) == ADMIN_ID
-
-
-async def my_id(update, context):
-    await update.message.reply_text(f"ID: {update.effective_user.id}")
+async def is_admin(update, context):
+    """Владелец бота — создатель канала."""
+    try:
+        member = await context.bot.get_chat_member(f"@{CHANNEL}", update.effective_user.id)
+    except Exception:
+        logging.exception("Не удалось проверить владельца канала")
+        return False
+    return member.status == "creator"
 
 
 async def stats(update, context):
-    if not is_admin(update):
+    if not await is_admin(update, context):
         return
     row = (await db.query(
         "SELECT count(*) AS total, count(*) FILTER (WHERE active) AS active, "
@@ -225,7 +226,7 @@ async def stats(update, context):
 
 
 async def broadcast(update, context):
-    if not is_admin(update):
+    if not await is_admin(update, context):
         return
     text = update.message.text.partition(" ")[2].strip()
     if not text:
@@ -273,7 +274,7 @@ class Health(tornado.web.RequestHandler):
 def build(token):
     app = Application.builder().token(token).updater(None).build()
     for name, handler in [("start", start), ("topics", topics), ("search", search),
-                          ("id", my_id), ("stats", stats), ("broadcast", broadcast)]:
+                          ("stats", stats), ("broadcast", broadcast)]:
         app.add_handler(CommandHandler(name, handler))
     app.add_handler(CallbackQueryHandler(choose))
     return app
