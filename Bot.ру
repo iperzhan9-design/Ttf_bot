@@ -119,6 +119,9 @@ TEXTS = {
         "help": "Change voice: /voice\nSpeed: /speed\nInterface language: /start",
     },
 }
+HINT = ("Мәтін жібер, мен дыбыстап беремін.\n"
+        "Отправь текст, и я его озвучу.\n"
+        "Send me text and I will voice it.\n/start /voice /speed")
 SPEEDS = ["-25%", "+0%", "+25%", "+50%"]
 
 # Бесплатный Render усыпляет сервис без входящих запросов, поэтому бот сам
@@ -261,17 +264,32 @@ async def speak(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text[:5000]
     await update.message.chat.send_action("record_voice")
     try:
-        comm = edge_tts.Communicate(text, voice, rate=rate)
-        buf = io.BytesIO()
-        async for chunk in comm.stream():
-            if chunk["type"] == "audio":
-                buf.write(chunk["data"])
-        buf.seek(0)
+        buf = await synthesize(text, voice, rate)
         await update.message.reply_audio(buf, filename="ozvuchka.mp3",
                                          title=t["audio"])
     except Exception:
         logging.exception("Ошибка озвучки, голос %s", voice)
         await update.message.reply_text(t["error"])
+
+async def synthesize(text, voice, rate):
+    """Голосовой сервис иногда обрывает связь, поэтому пробуем три раза."""
+    for attempt in range(3):
+        try:
+            comm = edge_tts.Communicate(text, voice, rate=rate)
+            buf = io.BytesIO()
+            async for chunk in comm.stream():
+                if chunk["type"] == "audio":
+                    buf.write(chunk["data"])
+            buf.seek(0)
+            return buf
+        except Exception:
+            if attempt == 2:
+                raise
+            await asyncio.sleep(1 + attempt)
+
+async def other(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Фото, голосовые и незнакомые команды: подсказываем, что делать."""
+    await update.message.reply_text(HINT)
 
 async def start_keep_awake(app):
     url = os.environ.get("RENDER_EXTERNAL_URL")
@@ -288,6 +306,7 @@ def main():
     app.add_handler(CommandHandler("speed", speed_menu))
     app.add_handler(CallbackQueryHandler(choose))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, speak))
+    app.add_handler(MessageHandler(filters.ChatType.PRIVATE, other))
 
     url = os.environ.get("RENDER_EXTERNAL_URL")
     if url:
