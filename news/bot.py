@@ -286,6 +286,22 @@ async def broadcast(update, context):
     await update.message.reply_text(f"Отправлено: {sent}")
 
 
+async def other(update, context):
+    """Обычный текст и незнакомые команды: подсказываем, что умеет бот."""
+    await update.message.reply_text(
+        "Жаңалықтар өзі келеді. /start /topics /search\n"
+        "Новости приходят сами. /start — начать, /topics — темы, /search слово — поиск")
+
+
+async def on_error(update, context):
+    if isinstance(context.error, Forbidden):  # человек заблокировал бота
+        chat = getattr(update, "effective_chat", None)
+        if chat:
+            await db.query("UPDATE users SET active=FALSE WHERE chat_id=%s", (chat.id,))
+        return
+    logging.error("Ошибка при обработке сообщения", exc_info=context.error)
+
+
 class Telegram(tornado.web.RequestHandler):
     def initialize(self, app, secret):
         self.app, self.secret = app, secret
@@ -322,6 +338,8 @@ def build(token):
     # «stats» без косой черты или скопированное моноширинным шрифтом — не команда для Telegram
     app.add_handler(MessageHandler(filters.Regex(r"(?i)^\s*/?stats\s*$") & ~filters.COMMAND, stats))
     app.add_handler(CallbackQueryHandler(choose))
+    app.add_handler(MessageHandler(filters.ChatType.PRIVATE, other))
+    app.add_error_handler(on_error)
     return app
 
 
