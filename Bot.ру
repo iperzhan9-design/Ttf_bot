@@ -1,6 +1,10 @@
+import asyncio
 import os
 import io
 import logging
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
 import edge_tts
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (Application, CommandHandler, MessageHandler,
@@ -116,6 +120,26 @@ TEXTS = {
     },
 }
 SPEEDS = ["-25%", "+0%", "+25%", "+50%"]
+
+# Бесплатный Render усыпляет сервис без входящих запросов, поэтому бот сам
+# открывает свой адрес. Работает до этой даты (UTC), потом бот снова засыпает.
+AWAKE_UNTIL = datetime(2027, 1, 9, tzinfo=timezone.utc)
+
+
+def ping(url):
+    try:
+        urllib.request.urlopen(url, timeout=60).close()
+    except urllib.error.HTTPError:
+        pass  # любой ответ означает, что запрос дошёл
+    except Exception as error:
+        logging.warning("Самопроверка не прошла: %s", type(error).__name__)
+
+
+async def keep_awake(url):
+    while datetime.now(timezone.utc) < AWAKE_UNTIL:
+        await asyncio.sleep(660)
+        await asyncio.to_thread(ping, url)
+
 
 def texts(context):
     return TEXTS[context.user_data.get("ui", "ru")]
@@ -249,8 +273,14 @@ async def speak(update: Update, context: ContextTypes.DEFAULT_TYPE):
         logging.exception("Ошибка озвучки, голос %s", voice)
         await update.message.reply_text(t["error"])
 
+async def start_keep_awake(app):
+    url = os.environ.get("RENDER_EXTERNAL_URL")
+    if url:
+        app.bot_data["keep_awake"] = asyncio.create_task(keep_awake(url))
+
+
 def main():
-    app = Application.builder().token(TOKEN).build()
+    app = Application.builder().token(TOKEN).post_init(start_keep_awake).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("voice", voice_menu))
     app.add_handler(CommandHandler("speed", speed_menu))
