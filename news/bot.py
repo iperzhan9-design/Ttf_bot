@@ -5,6 +5,8 @@ import json
 import logging
 import os
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
@@ -25,6 +27,26 @@ LOCAL_TIME = timezone(timedelta(hours=5))  # Казахстан
 DAY_HOURS = range(9, 21)  # новости приходят с 9:00 до 21:00, по одной в час
 check_lock = asyncio.Lock()
 last_check = 0.0
+
+
+# Бесплатный Render усыпляет сервис без входящих запросов, поэтому бот сам
+# открывает свой адрес. Работает до этой даты (UTC), потом бот снова засыпает.
+AWAKE_UNTIL = datetime(2027, 1, 9, tzinfo=timezone.utc)
+
+
+def ping(url):
+    try:
+        urllib.request.urlopen(url, timeout=60).close()
+    except urllib.error.HTTPError:
+        pass  # любой ответ означает, что запрос дошёл
+    except Exception as error:
+        logging.warning("Самопроверка не прошла: %s", type(error).__name__)
+
+
+async def keep_awake(url):
+    while datetime.now(timezone.utc) < AWAKE_UNTIL:
+        await asyncio.sleep(660)
+        await asyncio.to_thread(ping, url)
 
 
 def button(label, data):
@@ -321,6 +343,8 @@ async def main():
             await app.bot.set_my_description(DESCRIPTION)
         except Exception:
             logging.exception("Не удалось поставить описание бота")
+        # /check заодно запускает проверку новостей
+        await keep_awake(os.environ["RENDER_EXTERNAL_URL"] + "/check")
         await asyncio.Event().wait()
 
 
