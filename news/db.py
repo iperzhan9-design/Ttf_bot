@@ -1,0 +1,31 @@
+import os
+
+import psycopg
+from psycopg.rows import dict_row
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    chat_id BIGINT PRIMARY KEY,
+    lang TEXT NOT NULL DEFAULT 'ru',
+    topics TEXT[] NOT NULL DEFAULT '{ai,youtube,montage,blog}',
+    active BOOLEAN NOT NULL DEFAULT FALSE,
+    created TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS news (
+    id BIGSERIAL PRIMARY KEY,
+    url TEXT UNIQUE NOT NULL,
+    topic TEXT NOT NULL,
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    image TEXT,
+    published TIMESTAMPTZ NOT NULL
+);
+"""
+
+
+async def query(sql, args=()):
+    # новое соединение на каждый запрос: Neon закрывает простаивающие
+    async with await psycopg.AsyncConnection.connect(
+            os.environ["DATABASE_URL"].strip(), row_factory=dict_row) as conn:
+        cur = await conn.execute(sql, args or None)
+        return await cur.fetchall() if cur.description else []
