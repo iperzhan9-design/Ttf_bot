@@ -280,7 +280,9 @@ async def start_keep_awake(app):
 
 
 def main():
-    app = Application.builder().token(TOKEN).post_init(start_keep_awake).build()
+    app = (Application.builder().token(TOKEN)
+           .concurrent_updates(8)  # несколько пользователей обслуживаются сразу
+           .post_init(start_keep_awake).build())
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("voice", voice_menu))
     app.add_handler(CommandHandler("speed", speed_menu))
