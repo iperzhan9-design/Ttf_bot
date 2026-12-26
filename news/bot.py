@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 import tornado.web
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import BadRequest, Forbidden, RetryAfter
-from telegram.ext import Application, CallbackQueryHandler, CommandHandler
+from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
 import db
 import sources
@@ -217,6 +217,9 @@ async def is_admin(update, context):
 
 async def stats(update, context):
     if not await is_admin(update, context):
+        await update.message.reply_text(
+            f"Статистика открыта только аккаунту, которым создан канал @{CHANNEL}. "
+            "Напишите боту с того аккаунта.")
         return
     row = (await db.query(
         "SELECT count(*) AS total, count(*) FILTER (WHERE active) AS active, "
@@ -276,6 +279,8 @@ def build(token):
     for name, handler in [("start", start), ("topics", topics), ("search", search),
                           ("stats", stats), ("broadcast", broadcast)]:
         app.add_handler(CommandHandler(name, handler))
+    # «stats» без косой черты или скопированное моноширинным шрифтом — не команда для Telegram
+    app.add_handler(MessageHandler(filters.Regex(r"(?i)^\s*/?stats\s*$") & ~filters.COMMAND, stats))
     app.add_handler(CallbackQueryHandler(choose))
     return app
 
