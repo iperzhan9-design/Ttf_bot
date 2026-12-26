@@ -14,7 +14,7 @@ from telegram.ext import Application, CallbackQueryHandler, CommandHandler, Mess
 
 import db
 import sources
-from texts import TEXTS, TOPICS
+from texts import DESCRIPTION, GREETING, TEXTS, TOPICS
 
 # WARNING: на уровне INFO в логи попадают адреса запросов с токеном
 logging.basicConfig(level=logging.WARNING)
@@ -129,7 +129,7 @@ async def welcome(bot, user):
 
 async def start(update, context):
     await get_user(update.effective_chat.id)
-    await update.message.reply_text("Тілді таңда / Выбери язык:", reply_markup=InlineKeyboardMarkup(
+    await update.message.reply_text(GREETING.format(name=update.effective_user.first_name), reply_markup=InlineKeyboardMarkup(
         [[button("🇰🇿 Қазақша", "lang:kk"), button("🇷🇺 Русский", "lang:ru")]]))
 
 
@@ -299,6 +299,10 @@ async def main():
         web.listen(int(os.environ.get("PORT", 10000)), "0.0.0.0")
         await app.bot.set_webhook(os.environ["RENDER_EXTERNAL_URL"] + "/telegram",
                                   secret_token=secret)
+        try:
+            await app.bot.set_my_description(DESCRIPTION)
+        except Exception:
+            logging.exception("Не удалось поставить описание бота")
         await asyncio.Event().wait()
 
 
