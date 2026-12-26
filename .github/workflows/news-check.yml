@@ -1,0 +1,15 @@
+name: Проверка новостей
+
+on:
+  schedule:
+    - cron: "17 * * * *"  # каждый час
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      # бесплатный сервис может спать, поэтому ждём пробуждения и повторяем
+      - run: curl -sS --fail --retry 5 --retry-delay 20 --retry-all-errors --max-time 100 https://qazaq-news-bot.onrender.com/check
