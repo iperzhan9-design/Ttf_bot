@@ -21,6 +21,11 @@ CREATE TABLE IF NOT EXISTS news (
     published TIMESTAMPTZ NOT NULL
 );
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_sent TIMESTAMPTZ;
+-- готовые переводы, чтобы не спрашивать переводчик повторно
+CREATE TABLE IF NOT EXISTS translations (
+    news_id BIGINT, lang TEXT, title TEXT NOT NULL, summary TEXT NOT NULL,
+    PRIMARY KEY (news_id, lang)
+);
 -- что кому уже отправлено; при первом создании считаем старые новости отправленными
 DO $$ BEGIN
     IF to_regclass('sent') IS NULL THEN

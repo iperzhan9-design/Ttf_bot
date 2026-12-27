@@ -1,3 +1,4 @@
+import asyncio
 import calendar
 import html
 import logging
@@ -59,16 +60,24 @@ async def fetch_all():
 
 
 async def translate(text, lang):
-    """Бесплатный неофициальный переводчик Google; при сбое вернёт оригинал."""
+    """Бесплатный неофициальный переводчик Google. None, если перевести не вышло.
+
+    Он часто отвечает «слишком много запросов», поэтому пробуем три раза.
+    """
     if not text:
         return text
-    try:
-        async with httpx.AsyncClient(timeout=20) as client:
-            response = await client.get(
-                "https://translate.googleapis.com/translate_a/single",
-                params={"client": "gtx", "sl": "auto", "tl": lang, "dt": "t", "q": text})
-            response.raise_for_status()
-            return "".join(part[0] for part in response.json()[0])
-    except Exception as error:
-        logging.warning("Перевод не получился: %s", error)
-        return text
+    for pause in (2, 5, None):
+        try:
+            async with httpx.AsyncClient(timeout=20) as client:
+                response = await client.get(
+                    "https://translate.googleapis.com/translate_a/single",
+                    params={"client": "gtx", "sl": "auto", "tl": lang, "dt": "t", "q": text})
+                response.raise_for_status()
+                return "".join(part[0] for part in response.json()[0])
+        except Exception as error:
+            if pause is None:
+                # без адреса запроса, чтобы не засорять логи текстом новости
+                status = getattr(getattr(error, "response", None), "status_code", "")
+                logging.warning("Перевод не получился: %s %s", type(error).__name__, status)
+                return None
+            await asyncio.sleep(pause)

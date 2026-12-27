@@ -88,13 +88,32 @@ def topics_keyboard(t, chosen):
     return InlineKeyboardMarkup(rows)
 
 
+async def translated(item, lang, cache):
+    """(заголовок, описание) на нужном языке или None, если переводчик отказал."""
+    key = (item["id"], lang)
+    if key in cache:  # неудачу тоже помним до конца проверки
+        return cache[key]
+    rows = await db.query("SELECT title, summary FROM translations WHERE news_id=%s AND lang=%s", key)
+    if rows:
+        result = (rows[0]["title"], rows[0]["summary"])
+    else:
+        result = None
+        title = await sources.translate(item["title"], lang)
+        if title is not None:
+            summary = await sources.translate(item["summary"], lang)
+            if summary is not None:
+                result = (title, summary)
+                await db.query("INSERT INTO translations VALUES (%s, %s, %s, %s) "
+                               "ON CONFLICT DO NOTHING", key + result)
+    cache[key] = result
+    return result
+
+
 async def send_news(bot, user, item, cache):
     lang = user["lang"]
-    key = (item["id"], lang)
-    if key not in cache:
-        cache[key] = (await sources.translate(item["title"], lang),
-                      await sources.translate(item["summary"], lang))
-    title, summary = cache[key]
+    # в поиске человек ждёт ответ сразу, поэтому без перевода показываем оригинал
+    title, summary = (await translated(item, lang, cache)
+                      or (item["title"], item["summary"]))
     t = TEXTS[lang]
     text = f"<b>{html.escape(title[:200])}</b>\n\n{html.escape(summary[:600])}"
     share = "https://t.me/share/url?" + urlencode({"url": item["url"], "text": title[:200]})
@@ -141,6 +160,9 @@ async def send_next(bot, chat_id, cache):
         "AND id NOT IN (SELECT news_id FROM sent WHERE chat_id=%s) "
         "ORDER BY published DESC LIMIT 1", (users[0]["topics"], chat_id))
     if not items:
+        return
+    # без перевода не отправляем: попробуем снова при следующей проверке
+    if await translated(items[0], users[0]["lang"], cache) is None:
         return
     await db.query("INSERT INTO sent VALUES (%s, %s) ON CONFLICT DO NOTHING", (chat_id, items[0]["id"]))
     await db.query("UPDATE users SET last_sent=now() WHERE chat_id=%s", (chat_id,))
