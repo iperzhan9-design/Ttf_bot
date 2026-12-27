@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 import edge_tts
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (Application, CommandHandler, MessageHandler,
-                          CallbackQueryHandler, ContextTypes, filters)
+                          CallbackQueryHandler, ContextTypes, TypeHandler, filters)
 
 # WARNING, а не INFO: на уровне INFO в логи попадают адреса запросов с токеном
 logging.basicConfig(level=logging.WARNING)
@@ -17,6 +17,10 @@ TOKEN = os.environ["BOT_TOKEN"]
 # @username канала для обязательной подписки; пусто — проверка выключена.
 # Бот должен быть администратором этого канала.
 CHANNEL = os.environ.get("CHANNEL", "").strip().removeprefix("https://t.me/").lstrip("@")
+
+# база PostgreSQL для настроек; пусто — настройки живут до перезапуска
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+SETTINGS = ("ui", "voice", "rate")
 
 # язык голоса -> пол -> [(имя на кнопке, голос)]
 VOICES = {
@@ -144,6 +148,49 @@ async def keep_awake(url):
         await asyncio.to_thread(ping, url)
 
 
+async def query(sql, args=()):
+    import psycopg  # нужен, только если задан DATABASE_URL
+    async with await psycopg.AsyncConnection.connect(DATABASE_URL, connect_timeout=10) as conn:
+        cur = await conn.execute(sql, args or None)
+        return await cur.fetchall() if cur.description else []
+
+
+async def load_settings(update, context):
+    """Перед первым сообщением после перезапуска достаём настройки из базы."""
+    if not DATABASE_URL or not update.effective_user or context.user_data.get("loaded"):
+        return
+    try:
+        rows = await query("SELECT ui, voice, rate FROM voice_settings WHERE user_id=%s",
+                           (update.effective_user.id,))
+    except Exception as error:
+        logging.warning("Настройки не прочитаны: %s", type(error).__name__)
+        return
+    for row in rows:
+        for key, value in zip(SETTINGS, row):
+            if value is not None:
+                context.user_data.setdefault(key, value)
+    context.user_data["loaded"] = True
+
+
+async def save_settings(user_id, data):
+    if not DATABASE_URL:
+        return
+    try:
+        await query(
+            "INSERT INTO voice_settings(user_id, ui, voice, rate) VALUES (%s, %s, %s, %s) "
+            "ON CONFLICT (user_id) DO UPDATE SET ui=COALESCE(EXCLUDED.ui, voice_settings.ui), "
+            "voice=COALESCE(EXCLUDED.voice, voice_settings.voice), "
+            "rate=COALESCE(EXCLUDED.rate, voice_settings.rate)",
+            (user_id, *(data.get(key) for key in SETTINGS)))
+    except Exception as error:
+        logging.warning("Настройки не сохранены: %s", type(error).__name__)
+
+
+def remember(context, user_id, key, value):
+    context.user_data[key] = value
+    context.application.create_task(save_settings(user_id, context.user_data))
+
+
 def texts(context):
     return TEXTS[context.user_data.get("ui", "ru")]
 
@@ -223,7 +270,7 @@ async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     kind, _, value = q.data.partition(":")
     if kind == "ui" and value in TEXTS:
-        context.user_data["ui"] = value
+        remember(context, q.from_user.id, "ui", value)
     t = texts(context)
 
     if not await subscribed(context, q.from_user.id):
@@ -248,11 +295,11 @@ async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await q.edit_message_text(
                 t["pick"], reply_markup=voices_keyboard(t, lang, gender))
     elif kind == "voice" and value in ALL_VOICES:
-        context.user_data["voice"] = value
+        remember(context, q.from_user.id, "voice", value)
         await q.edit_message_text(t["voice"].format(ALL_VOICES[value]),
                                   reply_markup=speed_keyboard(t))
     elif kind == "speed" and value in SPEEDS:
-        context.user_data["rate"] = value
+        remember(context, q.from_user.id, "rate", value)
         await q.edit_message_text(t["speed_set"].format(t[value]))
 
 async def speak(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -265,8 +312,10 @@ async def speak(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.chat.send_action("record_voice")
     try:
         buf = await synthesize(text, voice, rate)
+        # файл грузится долго, стандартных 20 секунд иногда не хватает
         await update.message.reply_audio(buf, filename="ozvuchka.mp3",
-                                         title=t["audio"])
+                                         title=t["audio"],
+                                         write_timeout=120, read_timeout=60)
     except Exception:
         logging.exception("Ошибка озвучки, голос %s", voice)
         await update.message.reply_text(t["error"])
@@ -292,6 +341,12 @@ async def other(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(HINT)
 
 async def start_keep_awake(app):
+    if DATABASE_URL:
+        try:
+            await query("CREATE TABLE IF NOT EXISTS voice_settings "
+                        "(user_id BIGINT PRIMARY KEY, ui TEXT, voice TEXT, rate TEXT)")
+        except Exception as error:
+            logging.warning("База настроек недоступна: %s", type(error).__name__)
     url = os.environ.get("RENDER_EXTERNAL_URL")
     if url:
         app.bot_data["keep_awake"] = asyncio.create_task(keep_awake(url))
@@ -301,6 +356,7 @@ def main():
     app = (Application.builder().token(TOKEN)
            .concurrent_updates(8)  # несколько пользователей обслуживаются сразу
            .post_init(start_keep_awake).build())
+    app.add_handler(TypeHandler(Update, load_settings), group=-1)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("voice", voice_menu))
     app.add_handler(CommandHandler("speed", speed_menu))
