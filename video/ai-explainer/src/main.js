@@ -36,7 +36,7 @@ mk(new K.RoundedBoxGeometry(4.42,5.62,.2,4,.09),metal,0,.7,-.16,mon);mk(new T.Pl
 const pTree=K.makePanel(1.3,5.3,(c,t,w,h)=>U.tree(c,t,w,h,1.55),{glass:false,tint:'#ffb080',px:340}),pEd=K.makePanel(2.8,3.5,U.editor,{glass:false,tint:'#ffb080',px:360}),pTerm=K.makePanel(2.8,1.74,U.terminal,{glass:false,tint:'#ffb080',px:360});mon.add(pTree,pEd,pTerm);
 const keysN=75,kb=new T.Group();G[2].add(kb);kb.position.set(0,-3.0,2.7);kb.rotation.x=.09;mk(new K.RoundedBoxGeometry(3.9,.12,1.45,3,.05),metal,0,0,0,kb);
 const keyMat=new T.MeshStandardMaterial({color:'#1b1f27',roughness:.4,metalness:.3}),keys=new T.InstancedMesh(new K.RoundedBoxGeometry(.2,.1,.2,2,.03),keyMat,keysN);kb.add(keys);const keyGlow=new T.InstancedMesh(new T.PlaneGeometry(.245,.245),new T.MeshBasicMaterial({transparent:true,opacity:.9}),keysN);kb.add(keyGlow);
-const agent=K.makeCore(.2);G[2].add(agent);const ray=K.makeBeam('#ffb070',{r:.012,amp:.03,flow:5,n:4,base:.9}),raySpot=K.glow('#ffb070',1.1);G[2].add(ray,raySpot);
+const agent=K.makeCore(.24);G[2].add(agent);const ray=K.makeBeam('#ffb070',{r:.012,amp:.03,flow:5,n:4,base:.9}),raySpot=K.glow('#ffb070',1.1);G[2].add(ray,raySpot);
 const trail=K.makePoints(500,`float b=s.x*.9;float q=t-b;p=vec3(0);p=a0+(vec3(ns(vec3(q*2.,s.y*9.,1.)),ns(vec3(q*2.,s.y*9.,5.)),ns(vec3(q*2.,s.y*9.,8.)))-.5)*b*1.8;c=mix(CO,AM,s.z);sz=.025*(1.-b);o=1.-b;`,{a0:V(0,0,0)});G[2].add(trail);
 const filesFly=[0,1,2,3,4].map(i=>{const p=K.makePanel(.62,.78,(c,t,w,h)=>{c.clearRect(0,0,w,h);U.file(c,w*.12,h*.5,h*.92,['#ff9a6a','#7fd4ff','#5dff9d','#c9a2ff','#ffd27a'][i])},{glass:false,px:200});G[2].add(p);return p});
 const matrix=K.makePoints(1600,`p=vec3((s.x-.5)*14.,mod(s.y*12.-t*(.5+s.z),12.)-4.,-3.5-s.w*6.);p.x=floor(p.x*3.)/3.;c=mix(CO,AM,s.z);sz=.035;o=.55*step(.3,fract(s.w*7.+t));`);G[2].add(matrix);
@@ -149,11 +149,11 @@ t=>{const u=t-T4;pal(cL,cR);floor.position.y=-4.9;const sw=ss(4.8,6.4,u),fin5=ss
   lap.material.opacity=.3+.2*Math.sin(t*13);key.position.set(-2.4,1.2,2.2);warm.position.set(2.4,1.2,2.2);key.intensity=42+12*(1-sw);warm.intensity=34+14*sw},
 t=>{const u=t-T5,M=3.2;pal(cL,cR);floor.position.y=-4.6;floor.material.uniforms.op.value=1-ss(M,M+.5,u);floor.visible=u<M+.5;const m=u>M,r=2.05*Math.pow(1-ss(.4,M,u),.8),ph=.4+u*1.5+Math.pow(Math.max(0,Math.min(u,M)),3)*.22,g=outExpo((u-M)*.42);
   const o=(a)=>V(Math.cos(a)*r,Math.sin(a)*r*.75,Math.sin(a)*r*.6);if(!m){A6.position.copy(o(ph));B6.position.copy(o(ph+Math.PI))}else{A6.position.set(0,0,0);B6.position.set(0,0,0)}
-  const ch=ss(1.5,M,u);A6.mat.uniforms.mixW.value=m?1:ss(2.4,M,u);A6.up2(t,1+ch+1.2*pulse(u,M,.8),1);A6.scale.setScalar(m?1.0+.65*back((u-M)*1.4):.8-.12*ch);B6.scale.setScalar(m?.7+.14*back((u-M)*1.4):.8-.12*ch);B6.up2(t,{e:1.6+ch+pulse(u,M,.7),spread:1.05+.1*Math.sin(u*2)+.5*pulse(u,M,1.6)});
+  const ch=ss(1.5,M,u);A6.mat.uniforms.mixW.value=m?1:0;const mk6=m?back((u-M)*1.3):0;A6.ls=m?.37:1;A6.off=-.48*mk6;B6.ls=m?.6:1;B6.off=.95*mk6;A6.up2(t,1+ch+1.2*pulse(u,M,.8),1);A6.scale.setScalar(m?1.0+1.15*back((u-M)*1.4):.8-.12*ch);B6.scale.setScalar(m?.7+.39*back((u-M)*1.4):.8-.12*ch);B6.up2(t,{e:1.6+ch+pulse(u,M,.7),spread:1.05+.1*Math.sin(u*2)+.5*pulse(u,M,1.6)});
   trails.u.t.value=t;trails.u.rr.value=r;trails.u.ph.value=ph;trails.u.al.value=ss(0,.5,u)*(1-ss(M-.1,M+.25,u));nova.u.t.value=u-M;nova.visible=m;galaxy.visible=u>M-.1;galaxy.u.t.value=t;galaxy.u.g.value=g;galaxy.u.wv.value=((u-M)*5)%16;galaxy.u.al.value=1.7*ss(M,M+.6,u);
   novaRing.forEach((q,i)=>{q.visible=m;const k=u-M-i*.12;q.scale.setScalar(Math.max(.01,k*(9-i*1.6)));q.material.opacity=pulse(k,0,1.5);q.rotation.set(1.571+(i-1)*.5,(i-1)*.45,0)});
   nodes.forEach((n,i)=>{const k=back((u-M-.5-i*.05)*1.2);n.visible=k>0;const a=n.d.a-u*.12*(1+3/n.d.r);n.position.set(Math.cos(a)*n.d.r*k,n.d.y*k+Math.sin(u*1.2+i)*.18,Math.sin(a)*n.d.r*k);n.scale.setScalar(Math.max(.001,k)*(.8+.7*hash(i)));n.rotation.set(t*.8+i,t+i,0)});nodes.forEach((n,i)=>{const k=back((u-M-.5-i*.05)*1.2);const nx=nodes[(i+1)%26];n.b.set(i%3?V(0,0,0):nx.position,n.position,t+i*.7,{a:k>0?.9:0,k:clamp((u-M-.9-i*.05)*1.5),bend:V(0,.9,0)})});
-  P6.forEach((p,i)=>{const k=outExpo((u-M-.9-i*.12)*.8),a=i*1.047-u*.2+.4,rr=4.7+(i%2)*1.6;p.position.set(Math.cos(a)*rr*k,(1.15+.75*(i%3))*k*(i%2?-.75:1)+Math.sin(u+i)*.15,Math.sin(a)*rr*k);p.quaternion.copy(cam.quaternion);p.set(u-M,k>0?lin(0,1,(u-M-.9-i*.12)*1.2):0);p.scale.setScalar(.9)});
+  P6.forEach((p,i)=>{const k=outExpo((u-M-.9-i*.12)*.8),a=i*1.047-u*.2+.4,rr=5.4+(i%2)*1.6;p.position.set(Math.cos(a)*rr*k,(1.15+.75*(i%3))*k*(i%2?-.75:1)+Math.sin(u+i)*.15-Math.max(0,Math.sin(a))*3.2*k,Math.sin(a)*rr*k);p.quaternion.copy(cam.quaternion);p.set(u-M,k>0?lin(0,1,(u-M-.9-i*.12)*1.2):0);p.scale.setScalar(.9)});
   key.position.set(-2.5,1.5,3);warm.position.set(2.5,1.5,3);key.intensity=warm.intensity=30+120*pulse(u,M,1.2)}];
 
 export function seek(t){
@@ -162,7 +162,7 @@ export function seek(t){
   const c=track(CAM[s],t);let sh=0,f=0;col.set(0);const F=fin.uniforms;F.fl.value.w=0;for(const[at,a,k,cc]of IMPACTS){const p=a*pulse(t,at,k);sh+=p;const w=a*pulse(t,at,k*3.6)*(cc=='#ffffff'?.12:.45);if(w>F.fl.value.w){col.set(cc);F.fl.value.set(col.r,col.g,col.b,w)}}
   const n=(q,o)=>Math.sin(t*q+o)*.6+Math.sin(t*q*2.3+o*2)*.4,am=.035+.0*sh,sk2=Math.min(sh,1.6)*.09;
   cam.position.set(c[0]+n(.9,1)*am+n(31,2)*sk2,c[1]+n(.8,4)*am+n(37,5)*sk2,c[2]);cam.up.set(Math.sin(c[6]),Math.cos(c[6]),0);cam.fov=c[7];cam.lookAt(c[3]+n(.7,7)*am,c[4]+n(.75,9)*am,c[5]);cam.updateProjectionMatrix();cam.updateMatrixWorld();
-  sky.position.copy(cam.position);sky.material.uniforms.t.value=t;floor.material.uniforms.t.value=t;dust.u.t.value=t;SC[s](t);
+  K.view.cam=cam;sky.position.copy(cam.position);sky.material.uniforms.t.value=t;floor.material.uniforms.t.value=t;dust.u.t.value=t;SC[s](t);
   let z=0,wh=0;for(const b of [T1,T3,T4,T5]){z=Math.max(z,.55*Math.pow(lin(b-.55,b,t),2.2)*(t<b?1:0),.5*pulse(t,b,6.5))}z=Math.max(z,.3*pulse(t,0,2.2),.34*pulse(t,43.2,3.5),.12*pulse(t,.95,5));wh=Math.max(.5*Math.pow(lin(T2-.45,T2,t),2)*(t<T2?1:0),.5*pulse(t,T2,6));
   F.zoom.value=z;F.whip.value=wh;F.ca.value=.0012+.012*Math.min(1,sh);F.t.value=t;F.fade.value=1-ss(49.45,49.97,t)*.9;bloom.strength=.34+.16*Math.min(1.5,sh);
   K.paintVisible();comp.render();

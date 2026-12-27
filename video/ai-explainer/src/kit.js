@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js';
+import {SVGLoader} from 'three/examples/jsm/loaders/SVGLoader.js';
+import {GPT,CLAUDE} from './logos.js';
 import {hash,inOut,clamp,back,outExpo} from './util.js';
 export const NOISE=`
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
@@ -13,7 +15,18 @@ const C=h=>new T.Color(h);
 export const cMint=C('#19e8ae'),cCyan=C('#2ab4ff'),cCoral=C('#ff6a33'),cAmber=C('#ffb25e');
 const add={blending:T.AdditiveBlending,transparent:true,depthWrite:false};
 
-// ---------- fluid orb: the conversational assistant
+// ---------- extruded 3D brand marks; they always turn towards the camera with a gentle swing
+export const view={cam:null};
+function logoMesh(path,half,face,side){
+  const p=new SVGLoader().parse('<svg viewBox="0 0 24 24"><path d="'+path+'"/></svg>').paths[0],subs=p.subPaths.map(q=>q.getPoints(14)).map(pts=>({pts,a:Math.abs(T.ShapeUtils.area(pts))})).sort((a,b)=>b.a-a.a);
+  const sh=new T.Shape(subs[0].pts);sh.holes=subs.slice(1).map(q=>new T.Path(q.pts));
+  const g=new T.ExtrudeGeometry(sh,{depth:3.1,bevelEnabled:true,bevelThickness:.32,bevelSize:.13,bevelOffset:-.1,bevelSegments:4,curveSegments:14});
+  g.translate(-12,-12,-1.55);const k=half/12;g.rotateX(Math.PI);g.scale(k,k,k);
+  const m=new T.Mesh(g,[face,side]);m.frustumCulled=false;return m;
+}
+const swing=(m,t,ry)=>{m.quaternion.copy(view.cam.quaternion).multiply(new T.Quaternion().setFromEuler(new T.Euler(.1*Math.sin(t*.9),ry,.05*Math.sin(t*.7))))};
+const shift=(m,off)=>m.position.set(off,0,0).applyQuaternion(view.cam.quaternion);
+// ---------- the conversational assistant
 export function makeOrb(r=1){
   const g=new T.Group();
   const m=new T.ShaderMaterial({transparent:true,uniforms:{t:{value:0},e:{value:1},a:{value:1},cA:{value:cMint.clone()},cB:{value:cCyan.clone()},mixW:{value:0}},
@@ -28,15 +41,17 @@ export function makeOrb(r=1){
     float vein=pow(1.-abs(fract(s*3.)*2.-1.),9.)*.55;float s2=ns(q*.5-w*1.9-t*.15);float vb=pow(1.-abs(fract(s2*2.5)*2.-1.),7.)*.6;vec3 col=mix(cB*.10,cA*.16,s);col+=(mix(cA,vec3(1),.25)*vein*1.0+cB*vb*.8)*(.35+.5*min(e,2.))*(1.-f*.6);col+=mix(cA,vec3(1.),.5)*pow(1.-f,9.)*.5*min(e,2.);
     vec3 r=reflect(-v,n);float strip=smoothstep(.80,.97,sin(r.y*5.+r.x*2.))*smoothstep(-.2,.5,r.y);float top=smoothstep(.93,.985,dot(r,normalize(vec3(-.5,.75,.45))));
     col+=vec3(.85,1.,.97)*(strip*.13+top*.8);col+=mix(cB,cA,.5+.5*n.y)*pow(f,3.)*(1.2+.7*min(e,2.2));
-    col+=vec3(1.)*pow(f,7.)*.45;gl_FragColor=vec4(col,a*mix(1.,.05+.9*pow(f,1.7)+vein*.22,mixW));}`});
+    col+=vec3(1.)*pow(f,7.)*.45;gl_FragColor=vec4(col,a*mixW*mix(1.,.05+.9*pow(f,1.7)+vein*.22,mixW));}`});
   const s=new T.Mesh(new T.IcosahedronGeometry(1,40),m);s.scale.setScalar(r);g.add(s);
+  const face=new T.MeshStandardMaterial({color:'#8fa5a0',metalness:.35,roughness:.3,envMapIntensity:.75,emissive:'#d8fff4',emissiveIntensity:.3}),side=new T.MeshStandardMaterial({color:'#0f8f74',metalness:.8,roughness:.25,envMapIntensity:1.6,emissive:cMint,emissiveIntensity:.5});
+  const logo=logoMesh(GPT,r*1.12,face,side);g.add(logo);g.off=0;g.ls=1;
   const rings=[];for(let i=0;i<3;i++){const rm=new T.ShaderMaterial({...add,uniforms:{t:{value:0},c:{value:(i%2?cCyan:cMint).clone()},a:{value:1}},vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:'varying vec2 u;uniform float t,a;uniform vec3 c;void main(){float k=fract(u.x-t);float g=pow(k,6.);gl_FragColor=vec4(c*(.35+g*5.)*a,1.);}'});
-    const q=new T.Mesh(new T.TorusGeometry(r*(1.38+i*.2),r*.011,8,180),rm);g.add(q);rings.push(q);}
+    const q=new T.Mesh(new T.TorusGeometry(r*(1.5+i*.2),r*.011,8,180),rm);g.add(q);rings.push(q);}
   const halo=glow(cMint,r*5.2);g.add(halo);
   const sats=[];for(let i=0;i<7;i++){const q=new T.Mesh(new T.SphereGeometry(r*(.045+.03*hash(i)),16,12),new T.MeshBasicMaterial({color:(i%2?cCyan:cMint).clone().multiplyScalar(2.4)}));g.add(q);sats.push(q)}
-  g.up2=(t,e=1,a=1)=>{m.uniforms.t.value=t;m.uniforms.e.value=e;m.uniforms.a.value=a;rings.forEach((q,i)=>{q.rotation.set(1.2+i*.5+Math.sin(t*.5+i)*.35,t*(.5+.2*i)*(i%2?-1:1),i);q.material.uniforms.t.value=t*(.5+.17*i);q.material.uniforms.a.value=a*(.7+.5*e)});
-    sats.forEach((q,i)=>{const w=t*(.8+hash(i)*.9)+i*2.1,R=r*(1.45+.35*hash(i+4)),b=hash(i+9)*3;q.position.set(Math.cos(w)*R,Math.sin(w)*R*Math.sin(b),Math.sin(w)*R*Math.cos(b));q.visible=a>.05});halo.material.opacity=(.10+.10*Math.min(e,2.5))*a};
+  g.up2=(t,e=1,a=1)=>{s.visible=m.uniforms.mixW.value>.01;face.emissiveIntensity=.3+.06*Math.min(e,2.5);side.emissiveIntensity=.35+.45*Math.min(e,2.5);logo.scale.setScalar(g.ls*(1+.035*Math.sin(t*2.4)));swing(logo,t,.5*Math.sin(t*1.05));shift(logo,g.off);m.uniforms.t.value=t;m.uniforms.e.value=e;m.uniforms.a.value=a;rings.forEach((q,i)=>{q.rotation.set(1.2+i*.5+Math.sin(t*.5+i)*.35,t*(.5+.2*i)*(i%2?-1:1),i);q.material.uniforms.t.value=t*(.5+.17*i);q.material.uniforms.a.value=a*(.7+.5*e)});
+    sats.forEach((q,i)=>{const w=t*(.8+hash(i)*.9)+i*2.1,R=r*(1.6+.35*hash(i+4)),b=hash(i+9)*3;q.position.set(Math.cos(w)*R,Math.sin(w)*R*Math.sin(b),Math.sin(w)*R*Math.cos(b));q.visible=a>.05});halo.material.opacity=(.10+.10*Math.min(e,2.5))*a};
   g.mat=m;return g;
 }
 let glowTex;export function glow(col,s){ if(!glowTex){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d'),g=x.createRadialGradient(128,128,0,128,128,128);g.addColorStop(0,'rgba(255,255,255,.9)');g.addColorStop(.18,'rgba(255,255,255,.4)');g.addColorStop(.5,'rgba(255,255,255,.09)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,256,256);glowTex=new T.CanvasTexture(c)}
@@ -48,15 +63,16 @@ export function makeCore(size=1){
   if(!edgeTex){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,256,256);x.strokeStyle='#fff';x.lineWidth=7;x.shadowColor='#fff';x.shadowBlur=8;x.strokeRect(24,24,208,208);x.shadowBlur=0;x.fillStyle='rgba(255,255,255,.4)';x.fillRect(112,112,32,32);edgeTex=new T.CanvasTexture(c);edgeTex.anisotropy=8}
   const g=new T.Group(),mat=new T.MeshStandardMaterial({color:'#4a3a36',metalness:.95,roughness:.2,emissive:cCoral,emissiveMap:edgeTex,emissiveIntensity:1.6,envMapIntensity:1.7});
   const s=size*.56,im=new T.InstancedMesh(new RoundedBoxGeometry(s,s,s,3,s*.1),mat,27);im.frustumCulled=false;g.add(im);
-  const heart=new T.Mesh(new T.SphereGeometry(size*.42,24,16),new T.MeshBasicMaterial({color:cAmber.clone().multiplyScalar(2.6)}));g.add(heart);const halo=glow(cCoral,size*5.4);g.add(halo);
-  const frames=[];for(let i=0;i<2;i++){const R=size*(1.6+.22*i),q=new T.Mesh(new T.TorusGeometry(R,size*.013,6,4),new T.MeshBasicMaterial({color:(i?cAmber:cCoral).clone().multiplyScalar(1.7),...add}));g.add(q);frames.push(q)}
+  const face=new T.MeshStandardMaterial({color:'#8a3c28',metalness:.35,roughness:.32,envMapIntensity:.7,emissive:'#cc5a3a',emissiveIntensity:.5}),side=new T.MeshStandardMaterial({color:'#8a3a1c',metalness:.8,roughness:.25,envMapIntensity:1.6,emissive:cCoral,emissiveIntensity:.5});
+  const heart=logoMesh(CLAUDE,size*1.3,face,side);g.add(heart);g.off=0;g.ls=1;const halo=glow(cCoral,size*5.4);g.add(halo);
+  const frames=[];for(let i=0;i<2;i++){const R=size*(1.6+.22*i),q=new T.Mesh(new T.TorusGeometry(R*1.06,size*.012,8,160),new T.MeshBasicMaterial({color:(i?cAmber:cCoral).clone().multiplyScalar(1.7),...add}));g.add(q);frames.push(q)}
   const moves=[...Array(140)].map((_,i)=>[Math.floor(hash(i+.5)*3),Math.floor(hash(i+50.5)*3)-1,hash(i+90)>.5?1:-1]);
   const M=new T.Matrix4(),Q=new T.Quaternion(),S=new T.Vector3(),ax=[new T.Vector3(1,0,0),new T.Vector3(0,1,0),new T.Vector3(0,0,1)];
   g.up2=(t,{asm=1,spread=1,e=1,spin=1}={})=>{
     const P=[],R=[];for(let i=0;i<27;i++){P.push(new T.Vector3(i%3-1,Math.floor(i/3)%3-1,Math.floor(i/9)-1));R.push(new T.Quaternion())}
     const u=t/.62,n=Math.floor(u);for(let k=0;k<=n&&k<140;k++){const[a,l,d]=moves[k],an=d*Math.PI/2*(k==n?inOut((u-n)*1.35):1);Q.setFromAxisAngle(ax[a],an);for(let i=0;i<27;i++)if(Math.round(P[i].getComponent(a))==l){P[i].applyQuaternion(Q);R[i].premultiply(Q);if(k<n)P[i].round()}}
-    for(let i=0;i<27;i++){const k=back(asm*2.1-hash(i+3)*1.1),far=1+(1-k)*7;P[i].multiplyScalar(size*.6*spread*far);if(k<.999){P[i].x+=(hash(i)-.5)*(1-k)*5;P[i].y+=(hash(i+30)-.5)*(1-k)*7}S.setScalar(clamp(k*1.2,.0001,1));M.compose(P[i],R[i],S);im.setMatrixAt(i,M)}
-    im.instanceMatrix.needsUpdate=true;mat.emissiveIntensity=(.7+.75*Math.min(e,2.4));const hv=clamp(asm*1.5-.4);heart.scale.setScalar(Math.max(.001,hv*(1+.12*Math.sin(t*6)*e)));halo.material.opacity=(.09+.10*Math.min(e,2.5))*hv;
+    for(let i=0;i<27;i++){const k=back(asm*2.1-hash(i+3)*1.1),far=1+(1-k)*7;P[i].multiplyScalar(size*.6*spread*far);if(k<.999){P[i].x+=(hash(i)-.5)*(1-k)*5;P[i].y+=(hash(i+30)-.5)*(1-k)*7}S.setScalar(clamp(k*1.2,.0001,1)*clamp((1-asm)*3.2,.0001,1));M.compose(P[i],R[i],S);im.setMatrixAt(i,M)}
+    im.instanceMatrix.needsUpdate=true;mat.emissiveIntensity=(.7+.75*Math.min(e,2.4));const hv=clamp(asm*2-1);im.visible=asm<.98;face.emissiveIntensity=.5+.07*Math.min(e,2.5);side.emissiveIntensity=.3+.4*Math.min(e,2.5);heart.visible=hv>0;heart.scale.setScalar(Math.max(.001,back(hv)*g.ls*(1+.035*Math.sin(t*2.4+1)+.35*Math.max(0,spread-1.2))));swing(heart,t,.5*Math.sin(t*1.05+.6)+(1-outExpo(hv))*7);shift(heart,g.off);halo.material.opacity=(.09+.10*Math.min(e,2.5))*hv;
     im.rotation.set(.5+Math.sin(t*.4)*.2,t*.45*spin,.12);frames.forEach((q,i)=>{q.rotation.set(t*.5*(i?-1:1)+i,t*.7*(i?1:-1),.785);q.visible=asm>.6;q.scale.setScalar(outExpo(asm*2-1.2))})};
   return g;
 }
