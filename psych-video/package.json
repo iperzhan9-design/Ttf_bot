@@ -1,0 +1,22 @@
+{
+  "name": "psych-video",
+  "private": true,
+  "scripts": {
+    "assets": "bash scripts/fetch-footage.sh && python3 scripts/make-sfx.py",
+    "studio": "remotion studio",
+    "render": "remotion render Psych out/psych.mp4 --crf=20 && bash scripts/finalize.sh"
+  },
+  "dependencies": {
+    "@fontsource/montserrat": "^6.0.2",
+    "@remotion/cli": "^4.0.552",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.552"
+  },
+  "devDependencies": {
+    "@remotion/bundler": "^4.0.552",
+    "@remotion/renderer": "^4.0.552",
+    "@types/react": "^19.3.4",
+    "typescript": "^7.1.2"
+  }
+}
