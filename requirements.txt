@@ -1,2 +1,6 @@
-
-psycopg[binary]>=3.2,<4
+python-telegram-bot[webhooks]>=21,<22
+edge-tts>=7.2,<8
+piper-tts==1.9.3
+lameenc>=1.8,<2
+numpy<3
+./kzvoices
