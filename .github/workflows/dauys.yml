@@ -1,0 +1,18 @@
+name: dauys
+on:
+  push:
+    branches: [dauys]
+permissions:
+  contents: write
+jobs:
+  tts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install edge-tts && python tts.py
+      - run: |
+          cd out && git init -q -b dauys-out && git add . && git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm audio
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" dauys-out
